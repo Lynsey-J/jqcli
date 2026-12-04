@@ -13,7 +13,7 @@ from jqcli.errors import ApiError, NetworkError, NotAuthenticatedError, UsageErr
 
 
 LOGIN_PAGE = "/user/login/index"
-LOGIN_ENDPOINT = "/user/login/doLogin"
+LOGIN_ENDPOINT = "/user/login/doLoginByText"
 SESSION_STATUS_ENDPOINT = "/user/index/isLogin"
 SMS_ORIGIN = "https://www.joinquant.com"
 
@@ -100,15 +100,11 @@ def login_with_password(api_base: str, username: str, password: str, *, timeout:
         with httpx.Client(base_url=base, follow_redirects=True, timeout=timeout, trust_env=False) as client:
             page = client.get(LOGIN_PAGE)
             page.raise_for_status()
-            token = extract_page_token(page.text)
-            if not token:
-                raise ApiError("无法从登录页提取 token")
             response = client.post(
                 LOGIN_ENDPOINT,
                 data={
-                    "CyLoginForm[username]": username,
-                    "CyLoginForm[pwd]": password,
-                    "token": token,
+                    "username": username,
+                    "pwd": password,
                 },
                 headers={
                     "X-Requested-With": "XMLHttpRequest",

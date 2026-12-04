@@ -14,10 +14,10 @@ def test_extract_page_token_from_window_data():
 def test_login_with_password_success(monkeypatch):
     def handler(request):
         if request.url.path == "/user/login/index":
-            return httpx.Response(200, text='<script>window.tokenData={name:"token",value:"tok"}</script>')
-        assert request.url.path == "/user/login/doLogin"
-        assert b"CyLoginForm%5Busername%5D=u" in request.content
-        assert b"CyLoginForm%5Bpwd%5D=p" in request.content
+            return httpx.Response(200, text="login")
+        assert request.url.path == "/user/login/doLoginByText"
+        assert b"username=u" in request.content
+        assert b"pwd=p" in request.content
         return httpx.Response(200, json={"code": "00000", "data": {"user": {}}}, headers={"set-cookie": "sid=abc; Path=/"})
 
     class FakeClient(httpx.Client):
@@ -35,7 +35,7 @@ def test_login_with_password_success(monkeypatch):
 def test_login_with_password_failure(monkeypatch):
     def handler(request):
         if request.url.path == "/user/login/index":
-            return httpx.Response(200, text='<script>window.tokenData={name:"token",value:"tok"}</script>')
+            return httpx.Response(200, text="login")
         return httpx.Response(200, json={"code": "20000", "msg": "bad"})
 
     class FakeClient(httpx.Client):

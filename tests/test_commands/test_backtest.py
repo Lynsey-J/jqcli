@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 from click.testing import CliRunner
 
@@ -107,11 +108,21 @@ def test_backtest_run_use_credit_flag(monkeypatch, tmp_path):
 
 
 def test_backtest_run_wait(monkeypatch, tmp_path):
+    waited = {}
     monkeypatch.setattr("jqcli.commands.backtest.make_client", lambda app: object())
-    monkeypatch.setattr("jqcli.commands.backtest.run_backtest", lambda client, **kwargs: {"id": "bt1", "status": "running"})
+    monkeypatch.setattr(
+        "jqcli.commands.backtest.run_backtest",
+        lambda client, **kwargs: {"id": "queue-id", "list_id": "record-id", "status": "running"},
+    )
+
+    def fake_wait(client, backtest_id, timeout, poll_interval, **kwargs):
+        waited["id"] = backtest_id
+        waited["expected_name"] = kwargs.get("expected_name")
+        return {"id": backtest_id, "status": "done"}
+
     monkeypatch.setattr(
         "jqcli.commands.backtest.wait_for_backtest",
-        lambda client, backtest_id, timeout, poll_interval, **kwargs: {"id": backtest_id, "status": "done"},
+        fake_wait,
     )
 
     result = CliRunner().invoke(
@@ -134,6 +145,39 @@ def test_backtest_run_wait(monkeypatch, tmp_path):
 
     assert result.exit_code == 0
     assert json.loads(result.output)["status"] == "done"
+    assert waited["id"] == "record-id"
+    assert waited["expected_name"] == f"2023-01-01 - {date.today().isoformat()}"
+
+
+def test_find_backtest_list_item_falls_back_to_stable_date_name(monkeypatch):
+    from jqcli.commands import backtest
+
+    monkeypatch.setattr(
+        backtest,
+        "list_backtests",
+        lambda client, **kwargs: {
+            "items": [
+                {
+                    "id": "rotating-detail-id",
+                    "list_id": "rotating-list-id",
+                    "source_id": "rotating-source-id",
+                    "name": "2024-01-02 - 2024-01-03",
+                    "status": "running",
+                }
+            ]
+        },
+    )
+
+    item = backtest.find_backtest_list_item(
+        object(),
+        "build-response-id",
+        strategy_id="s1",
+        compile_only=True,
+        expected_name="2024-01-02 - 2024-01-03",
+    )
+
+    assert item is not None
+    assert item["status"] == "running"
 
 
 def test_backtest_ls_json(monkeypatch, tmp_path):

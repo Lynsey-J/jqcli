@@ -87,6 +87,7 @@ def find_backtest_list_item(
     *,
     strategy_id: str | None,
     compile_only: bool,
+    expected_name: str | None = None,
 ) -> dict[str, Any] | None:
     if not strategy_id:
         return None
@@ -99,6 +100,10 @@ def find_backtest_list_item(
     for item in payload.get("items", []):
         if backtest_id in {str(item.get("id", "")), str(item.get("list_id", "")), str(item.get("source_id", ""))}:
             return item
+    if expected_name:
+        for item in payload.get("items", []):
+            if str(item.get("name", "")) == expected_name:
+                return item
     return None
 
 
@@ -139,6 +144,7 @@ def wait_for_backtest(
     poll_interval: float,
     strategy_id: str | None = None,
     compile_only: bool = False,
+    expected_name: str | None = None,
 ) -> dict[str, Any]:
     deadline = time.monotonic() + timeout
     last_payload: dict[str, Any] | None = None
@@ -156,12 +162,21 @@ def wait_for_backtest(
             last_payload = payload
             if has_core_metrics(payload):
                 return payload
-        list_item = find_backtest_list_item(
-            client,
-            backtest_id,
-            strategy_id=strategy_id,
-            compile_only=compile_only,
-        )
+        if expected_name is None:
+            list_item = find_backtest_list_item(
+                client,
+                backtest_id,
+                strategy_id=strategy_id,
+                compile_only=compile_only,
+            )
+        else:
+            list_item = find_backtest_list_item(
+                client,
+                backtest_id,
+                strategy_id=strategy_id,
+                compile_only=compile_only,
+                expected_name=expected_name,
+            )
         if list_item:
             list_status = str(list_item.get("status", ""))
             resolved_id = str(list_item.get("id") or list_item.get("source_id") or backtest_id)
@@ -242,13 +257,18 @@ def run(
             use_credit=use_credit,
         )
         if wait_result:
+            # The build endpoint returns a numeric queue id in ``backtestId_``
+            # and the persistent record id in ``backtestId``.  List/detail
+            # endpoints use the latter, so prefer ``list_id`` while polling.
+            wait_id = str(payload.get("list_id") or payload["id"])
             payload = wait_for_backtest(
                 client,
-                str(payload["id"]),
+                wait_id,
                 timeout=wait_timeout,
                 poll_interval=poll_interval,
                 strategy_id=strategy_id,
                 compile_only=compile_only,
+                expected_name=f"{start_date} - {end_date}",
             )
     finally:
         close_client(client)
